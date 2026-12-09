@@ -66,14 +66,18 @@ const state = {
   settings: S.defaults(),
   siteRaw: null,      // last raw settings string seen (to skip needless re-renders)
   revealed: false,
+  full: null,         // the full Discord profile (badges, bio, connections, theme, games), if it loaded
 };
 const createdAt = new Date(Number((BigInt(ID) >> 22n) + 1420070400000n));
 
 const settings = () => state.settings;
 const kv = () => (state.presence && state.presence.kv) || {};
 const iconSource = () => kv();
-const bioText = () => String(kv().bio || "").slice(0, 2000);
-const pronounsText = () => String(kv().pronouns || "").slice(0, S.LIMITS.pronouns);
+// About Me / pronouns: the real Discord profile when "My Discord profile" is chosen and it
+// loaded, otherwise the custom text (Lanyard KV, set from the editor or with .set bio)
+const fromDiscord = (k) => (settings().bioSource === "discord" && state.full && state.full[k]) || null;
+const bioText = () => String(fromDiscord("bio") || kv().bio || "").slice(0, 2000);
+const pronounsText = () => String(fromDiscord("pronouns") || kv().pronouns || "").slice(0, S.LIMITS.pronouns);
 
 /* ---------- helpers ---------- */
 const hex = (n) => "#" + n.toString(16).padStart(6, "0");
@@ -229,8 +233,9 @@ function renderUser() {
 
   // badges
   const flags = u.public_flags || 0;
-  const list = BADGES.filter(([bit]) => flags & bit).map(([, label, icon]) => [label, icon]);
+  let list = BADGES.filter(([bit]) => flags & bit).map(([, label, icon]) => [label, icon]);
   if (u.nitro) list.unshift(NITRO_BADGE);
+  if (state.full && state.full.badges.length) list = state.full.badges.map(b => [b.label, b.icon]);   // every badge, Discord's own wording
   $("badges").hidden = list.length === 0;
   $("badges").replaceChildren(...list.map(([label, icon]) =>
     el("span", { className: "badge", tabIndex: 0, ariaLabel: label },
@@ -527,6 +532,9 @@ function renderFacts() {
 }
 
 function renderAll() {
+  renderTheme();
+  renderConnections();
+  renderGames();
   renderUser();
   renderBio();
   renderPronouns();
@@ -627,6 +635,137 @@ async function loadProfileExtras() {
   } catch {}
 }
 
+/* ---------- the full Discord profile ---------- */
+// Discord only shares part of a profile publicly. The rest (every badge, the real About Me,
+// connections, profile theme, game widgets) comes from dstn.to's public profile lookup, an
+// unofficial service. Every value is checked before it's used, and if the service is down
+// the page just shows what Lanyard and japi.rest provide, as before.
+const FULL_URL = `https://dcdn.dstn.to/profile/${ID}`;
+const hash32 = (v) => typeof v === "string" && /^[0-9a-f]{32}$/.test(v);
+const short = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
+const rgb = (n) => Number.isInteger(n) && n >= 0 && n <= 0xffffff;
+// connection type → [name, a link on that site (for its logo), how to link to the account]
+const CONNECTIONS = {
+  roblox:    ["Roblox", "https://roblox.com", c => /^\d{1,20}$/.test(c.id) && `https://www.roblox.com/users/${c.id}/profile`],
+  steam:     ["Steam", "https://steamcommunity.com", c => /^\d{5,20}$/.test(c.id) && `https://steamcommunity.com/profiles/${c.id}`],
+  spotify:   ["Spotify", "https://spotify.com", c => /^[A-Za-z0-9]{1,64}$/.test(c.id) && `https://open.spotify.com/user/${c.id}`],
+  github:    ["GitHub", "https://github.com", c => /^[A-Za-z0-9-]{1,39}$/.test(c.name) && `https://github.com/${c.name}`],
+  twitch:    ["Twitch", "https://twitch.tv", c => /^[A-Za-z0-9_]{1,25}$/.test(c.name) && `https://www.twitch.tv/${c.name}`],
+  youtube:   ["YouTube", "https://youtube.com", c => /^[A-Za-z0-9_-]{10,40}$/.test(c.id) && `https://www.youtube.com/channel/${c.id}`],
+  twitter:   ["X", "https://x.com", c => /^[A-Za-z0-9_]{1,15}$/.test(c.name) && `https://x.com/${c.name}`],
+  reddit:    ["Reddit", "https://reddit.com", c => /^[A-Za-z0-9_-]{3,20}$/.test(c.name) && `https://www.reddit.com/user/${c.name}`],
+  tiktok:    ["TikTok", "https://tiktok.com", c => /^[A-Za-z0-9_.]{2,24}$/.test(c.name) && `https://www.tiktok.com/@${c.name}`],
+  instagram: ["Instagram", "https://instagram.com", c => /^[A-Za-z0-9_.]{1,30}$/.test(c.name) && `https://www.instagram.com/${c.name}`],
+  bluesky:   ["Bluesky", "https://bsky.app", c => /^[A-Za-z0-9.-]{3,253}$/.test(c.name) && `https://bsky.app/profile/${c.name}`],
+  domain:    ["Website", "https://example.com", c => /^[A-Za-z0-9.-]{3,253}\.[A-Za-z]{2,}$/.test(c.name) && `https://${c.name}`],
+  epicgames: ["Epic Games", "https://epicgames.com", () => null],
+  xbox:      ["Xbox", "", () => null],
+  playstation: ["PlayStation", "", () => null],
+  battlenet: ["Battle.net", "", () => null],
+  riotgames: ["Riot Games", "", () => null],
+  leagueoflegends: ["League of Legends", "", () => null],
+  crunchyroll: ["Crunchyroll", "", () => null],
+};
+const GAME_WIDGETS = { current_games: "Current rotation", favorite_games: "Favourite games", want_to_play_games: "Want to play", played_games: "Played games" };
+
+function parseFull(j) {
+  if (!j || typeof j !== "object" || !j.user || j.user.id !== ID) return null;
+  const up = j.user_profile && typeof j.user_profile === "object" ? j.user_profile : {};
+  const list = (v, n) => (Array.isArray(v) ? v.slice(0, n) : []);
+  return {
+    badges: list(j.badges, 30).filter(b => b && hash32(b.icon))
+      .map(b => ({ label: short(b.description, 140) || short(b.id, 64), icon: b.icon })),
+    bio: short(up.bio, 2000) || null,
+    pronouns: short(up.pronouns, S.LIMITS.pronouns) || null,
+    theme: Array.isArray(up.theme_colors) && up.theme_colors.length === 2 && up.theme_colors.every(rgb) ? up.theme_colors : null,
+    connections: list(j.connected_accounts, 20)
+      .filter(c => c && typeof c.type === "string" && Object.hasOwn(CONNECTIONS, c.type) && short(c.name, 100))
+      .map(c => ({ type: c.type, name: short(c.name, 100), verified: c.verified === true,
+        url: CONNECTIONS[c.type][2]({ id: String(c.id || ""), name: c.name }) || null })),
+    games: list(j.widgets, 8).map(w => w && w.data).filter(d => d && typeof d.type === "string" && Object.hasOwn(GAME_WIDGETS, d.type) && Array.isArray(d.games))
+      .map(d => ({ type: d.type, ids: [...new Set(d.games.slice(0, 24).map(g => g && String(g.game_id)).filter(id => /^\d{5,25}$/.test(id)))].slice(0, 12) }))
+      .filter(w => w.ids.length)
+      .sort((a, b) => Object.keys(GAME_WIDGETS).indexOf(a.type) - Object.keys(GAME_WIDGETS).indexOf(b.type)),
+  };
+}
+async function loadFullProfile() {
+  try {
+    const r = await fetch(FULL_URL);
+    if (!r.ok) return;
+    const raw = await r.json();
+    const full = parseFull(raw);
+    if (!full) return;
+    state.full = full;
+    store.set("haoni.full", JSON.stringify(raw));   // re-checked by parseFull on the next visit
+    renderAll();
+  } catch {}
+}
+
+// profile theme: Discord's two Nitro colours, as a gradient around and behind the card
+function renderTheme() {
+  const t = settings().show.profileTheme && state.full && state.full.theme;
+  $("card").classList.toggle("has-theme", !!t);
+  if (t) {
+    document.documentElement.style.setProperty("--t1", hex(t[0]));
+    document.documentElement.style.setProperty("--t2", hex(t[1]));
+  }
+}
+
+function renderConnections() {
+  const list = settings().show.connections && state.full ? state.full.connections : [];
+  $("connections-section").hidden = list.length === 0;
+  $("connections").replaceChildren(...list.map(c => {
+    const [kind, site] = CONNECTIONS[c.type];
+    const info = site ? S.linkInfo(site) : S.linkInfo("https://example.com");
+    const kids = [S.iconSVG(info),
+      el("span", { className: "c-text" },
+        el("span", { className: "c-name", textContent: c.name }),
+        el("span", { className: "c-kind", textContent: kind })),
+      c.verified ? el("span", { className: "c-ok", title: "Verified on Discord", textContent: "✓" }) : null,
+      c.url ? el("span", { className: "go", textContent: "↗" }) : null].filter(Boolean);
+    const box = c.url ? el("a", { className: "conn", href: c.url, target: "_blank", rel: "noopener me" }, ...kids) : el("div", { className: "conn" }, ...kids);
+    if (info.color) box.style.setProperty("--brand", info.color);
+    return box;
+  }));
+}
+
+// game widgets: names and icons come from Discord's public app lookup (remembered for a day)
+const games = {};
+function gameInfo(id) {
+  if (games[id]) return games[id];
+  const key = "haoni.game." + id;
+  try {
+    const hit = JSON.parse(store.get(key) || "null");
+    if (hit && hit.t > Date.now() - 864e5) return (games[id] = Promise.resolve(hit.g));
+  } catch {}
+  return (games[id] = fetch(`https://discord.com/api/v10/applications/${id}/rpc`)
+    .then(r => (r.ok ? r.json() : null))
+    .then(j => {
+      const g = j && j.id === id ? { name: short(j.name, 80), icon: hash32(j.icon) ? j.icon : null } : null;
+      store.set(key, JSON.stringify({ t: Date.now(), g }));
+      return g;
+    })
+    .catch(() => null));
+}
+function renderGames() {
+  const widgets = settings().show.games && state.full ? state.full.games : [];
+  $("games-section").hidden = widgets.length === 0;
+  $("games").replaceChildren(...widgets.map(w => el("div", { className: "game-group" },
+    el("div", { className: "game-head", textContent: GAME_WIDGETS[w.type] }),
+    el("div", { className: "game-list" }, ...w.ids.map(id => {
+      const art = el("span", { className: "g-art", textContent: "🎮" });
+      const name = el("span", { className: "g-name", textContent: "…" });
+      const chip = el("div", { className: "game" }, art, name);
+      gameInfo(id).then(g => {
+        if (!g || !g.name) { chip.remove(); return; }
+        name.textContent = g.name;
+        chip.title = g.name;
+        if (g.icon) art.replaceChildren(el("img", { src: `${CDN}/app-icons/${id}/${g.icon}.png?size=64`, alt: "", loading: "lazy" }));
+      });
+      return chip;
+    })))));
+}
+
 let ws, heartbeat, retries = 0, pollTimer;
 function connectSocket() {
   try { ws = new WebSocket(S.LANYARD_SOCKET); }
@@ -666,6 +805,8 @@ function startPolling() {
 {
   const cached = store.get("haoni.site");
   if (cached) { state.siteRaw = cached; state.settings = S.sanitize(cached); }
+  // last full profile seen (checked again, in case it was tampered with)
+  try { state.full = parseFull(JSON.parse(store.get("haoni.full") || "null")); } catch {}
 }
 applyLook();
 renderAll();
@@ -676,8 +817,9 @@ setInterval(renderFacts, 15000);
 setInterval(tickRelativeTimes, 30000);
 connectSocket();
 loadProfileExtras();
-setInterval(loadProfileExtras, 10 * 60 * 1000);
+loadFullProfile();
+setInterval(() => { loadProfileExtras(); loadFullProfile(); }, 10 * 60 * 1000);
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") loadProfileExtras();
+  if (document.visibilityState === "visible") { loadProfileExtras(); loadFullProfile(); }
 });
 })();

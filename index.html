@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src https: data:; media-src https://cdn.discordapp.com; connect-src https://api.lanyard.rest wss://api.lanyard.rest https://japi.rest https://discord.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src https: data:; media-src https://cdn.discordapp.com; connect-src https://api.lanyard.rest wss://api.lanyard.rest https://japi.rest https://discord.com https://dcdn.dstn.to; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>HAONI</title>
 <meta name="description" content="HAONI (haoni1028) on Discord.">
 
@@ -170,8 +170,8 @@
   .status[data-s="dnd"]{background:var(--dnd)}
 
   .badges{
-    position:absolute;top:14px;right:20px;
-    display:flex;gap:2px;padding:4px;
+    position:absolute;top:14px;right:20px;max-width:calc(100% - 190px);
+    display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px;padding:4px;
     background:var(--card-2);border:1px solid var(--line);border-radius:10px;
   }
   .badge{
@@ -187,6 +187,7 @@
     opacity:0;transition:opacity .12s ease;z-index:3;
   }
   .badge:hover .tip,.badge:focus-visible .tip{opacity:1}
+  .badge:nth-last-child(-n+3) .tip{left:auto;right:0;transform:none}
 
   .names{
     position:relative;overflow:hidden;
@@ -346,6 +347,48 @@
   .link-btn:hover,.link-icon:hover,.link-btn:focus-visible,.link-icon:focus-visible{border-color:var(--brand, var(--accent));transform:translateY(-1px)}
   .link-btn:hover svg,.link-icon:hover svg,.link-btn:focus-visible svg,.link-icon:focus-visible svg{fill:var(--brand, var(--accent))}
 
+  /* connections (Steam, Roblox…) */
+  .conns{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
+  .conn{
+    display:flex;align-items:center;gap:10px;min-width:0;padding:10px 12px;border-radius:12px;
+    background:var(--card-2);border:1px solid var(--line);text-decoration:none;
+    transition:border-color .15s ease, transform .12s ease;
+  }
+  .conn svg{width:22px;height:22px;flex:none;fill:currentColor}
+  .conn .c-text{display:grid;min-width:0;flex:1}
+  .conn .c-name{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .conn .c-kind{font-size:12px;color:var(--muted)}
+  .conn .c-ok{width:18px;height:18px;flex:none;display:grid;place-items:center;border-radius:50%;font-size:11px;font-weight:700;color:#fff;background:var(--online)}
+  .conn .go{color:var(--faint);font-size:13px}
+  a.conn:hover,a.conn:focus-visible{border-color:var(--brand, var(--accent));transform:translateY(-1px)}
+  a.conn:hover svg,a.conn:focus-visible svg{fill:var(--brand, var(--accent))}
+
+  /* game widgets */
+  .games{display:grid;gap:12px}
+  .game-head{font-size:12.5px;font-weight:600;color:var(--muted);margin-bottom:6px}
+  .game-list{display:flex;flex-wrap:wrap;gap:6px}
+  .game{
+    display:flex;align-items:center;gap:8px;max-width:100%;padding:5px 10px 5px 5px;border-radius:10px;
+    background:var(--card-2);border:1px solid var(--line);font-size:13px;font-weight:500;
+  }
+  .game .g-art{width:26px;height:26px;flex:none;display:grid;place-items:center;border-radius:7px;font-size:15px;overflow:hidden;
+    background:color-mix(in srgb, var(--accent) 18%, var(--card))}
+  .game .g-art img{width:100%;height:100%;object-fit:cover}
+  .game .g-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* Nitro profile theme: Discord's two colours around and behind the card */
+  .card.has-theme{
+    border:2px solid transparent;
+    background:
+      linear-gradient(180deg, color-mix(in srgb, var(--t1) 12%, var(--card)), color-mix(in srgb, var(--t2) 18%, var(--card))) padding-box,
+      linear-gradient(160deg, var(--t1), var(--t2)) border-box;
+  }
+  .card-glass .card.has-theme{
+    background:
+      linear-gradient(180deg, color-mix(in srgb, var(--t1) 12%, color-mix(in srgb, var(--card) 60%, transparent)), color-mix(in srgb, var(--t2) 18%, color-mix(in srgb, var(--card) 60%, transparent))) padding-box,
+      linear-gradient(160deg, var(--t1), var(--t2)) border-box;
+  }
+
   .activities{display:grid;gap:10px}
   .activity{
     display:flex;gap:14px;align-items:center;
@@ -399,7 +442,7 @@
     .banner{height:150px}
     .avatar-wrap{width:116px;height:116px;margin-top:-60px}
     .status{right:10px;bottom:10px}
-    .badges{right:12px;top:12px}
+    .badges{right:12px;top:12px;max-width:calc(100% - 150px)}
     .badge{width:26px;height:26px}
     .badge img{width:19px;height:19px}
     .display{font-size:calc(var(--name-size, 28px) * .9)}
@@ -456,9 +499,17 @@
         <h2 class="label">Links</h2>
         <div class="links" id="links"></div>
       </div>
+      <div class="section" id="connections-section" hidden>
+        <h2 class="label">Connections</h2>
+        <div class="conns" id="connections"></div>
+      </div>
       <div class="section" id="activity-section" hidden>
         <h2 class="label">Activity</h2>
         <div class="activities" id="activities"></div>
+      </div>
+      <div class="section" id="games-section" hidden>
+        <h2 class="label">Games</h2>
+        <div class="games" id="games"></div>
       </div>
       <div class="section" id="facts-section">
         <h2 class="label">Info</h2>
@@ -471,9 +522,9 @@
   <p class="foot" id="foot">made by <span id="foot-name">haoni</span> · <a href="https://github.com/HAONI1028/haoni" target="_blank" rel="noopener">source</a></p>
 </main>
 
-<script src="assets/shared.js?v=8"></script>
+<script src="assets/shared.js?v=9"></script>
 <script src="assets/effects.js?v=5"></script>
 <script src="assets/markdown.js?v=5"></script>
-<script src="assets/profile.js?v=7"></script>
+<script src="assets/profile.js?v=8"></script>
 </body>
 </html>

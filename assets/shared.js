@@ -134,6 +134,9 @@
     ["platforms",     "Online status line"],
     ["discordButton", "Add me on Discord button"],
     ["bio",           "About Me"],
+    ["connections",   "Connections (Steam, Roblox…)"],
+    ["games",         "Game widgets"],
+    ["profileTheme",  "Nitro profile theme colours"],
     ["links",         "Links"],
     ["activity",      "Games & activities"],
     ["spotify",       "Spotify"],
@@ -142,6 +145,12 @@
     ["liveIndicator", "Live from Discord line"],
     ["themeToggle",   "Light/dark switch"],
     ["footer",        "Footer"],
+  ];
+
+  // Where the About Me and pronouns come from.
+  const BIO_SOURCES = [
+    { id: "discord", label: "My Discord profile (updates by itself)" },
+    { id: "custom",  label: "Custom text (below, or .set bio on Discord)" },
   ];
 
   /* ---------- defaults (reproduce the original look) ---------- */
@@ -174,6 +183,7 @@
 
     links: [],
     linkStyle: "buttons",
+    bioSource: "discord",
 
     show: Object.fromEntries(SHOW.map(([k]) => [k, true])),
     customCss: "",
@@ -313,6 +323,7 @@
 
       links: Array.isArray(r.links) ? r.links.slice(0, LIMITS.links).map(cleanLink).filter(Boolean) : [],
       linkStyle: pick("linkStyle", LINK_STYLES),
+      bioSource: pick("bioSource", BIO_SOURCES),
 
       show,
       customCss: typeof r.customCss === "string" ? r.customCss.slice(0, LIMITS.customCss) : "",
@@ -412,7 +423,7 @@
   window.SiteSettings = {
     DISCORD_ID, LANYARD_API, LANYARD_SOCKET, KV_MAX, LIMITS,
     FONTS, NAME_EFFECTS, NAME_SIZES, NAME_COLORS, PARTICLES, CURSORS, THEME_MODES,
-    ACCENT_SOURCES, CARD_STYLES, BACKGROUNDS, LINK_STYLES, SHOW, PLATFORMS,
+    ACCENT_SOURCES, CARD_STYLES, BACKGROUNDS, LINK_STYLES, SHOW, PLATFORMS, BIO_SOURCES,
     defaults, sanitize, isHex, safeUrl, normalizeUrl, validTimezone,
     fontById, fontURL, fontFamily, linkInfo, iconSVG,
     ICON_PREFIX, ICON_MAX, validIconId, safeIcon, discordInvite, lookupInvite, serverIconURL,
